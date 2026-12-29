@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ابانوب فانوس GOLD</title>
+  <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+  <style>
+    body{margin:0;background:#0c0904;color:#fef9c3;font-family:system-ui,sans-serif;padding:12px}
+    .bar{display:flex;justify-content:space-between;align-items:center;background:#181207;border:1px solid rgba(250,204,21,.45);padding:10px 14px;border-radius:12px;margin-bottom:10px}
+    .price{font-size:20px;font-weight:900;color:#facc15;direction:ltr}
+    #chart{height:380px;border-radius:12px;overflow:hidden;border:1px solid rgba(250,204,21,.35)}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}
+    .card{background:#181207;border:1px solid rgba(250,204,21,.3);padding:10px;border-radius:10px;font-size:13px}
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <strong>ابانوب فانوس GOLD • XAUUSD</strong>
+    <span id="price" class="price">--</span>
+  </div>
+  <div id="chart"></div>
+  <div class="grid">
+    <div class="card">الإشارة: <b id="sig">--</b></div>
+    <div class="card">RSI: <b id="rsi">--</b></div>
+    <div class="card">MA14 / MA22: <b id="ma">--</b></div>
+    <div class="card">SL / TP1 / TP2: <b id="lv">--</b></div>
+  </div>
+<script>
+const chart = LightweightCharts.createChart(document.getElementById("chart"), {
+  layout:{background:{color:"#120d05"},textColor:"#fef08a"},
+  grid:{vertLines:{color:"rgba(250,204,21,.1)"},horzLines:{color:"rgba(250,204,21,.1)"}},
+  rightPriceScale:{borderColor:"rgba(250,204,21,.35)"}
+});
+const series = chart.addLineSeries({color:"#facc15",lineWidth:2});
+let closes = [], t = Math.floor(Date.now()/1000) - 60*900;
+
+const ema = (a,p)=>{const k=2/(p+1),o=[a[0]];for(let i=1;i<a.length;i++)o.push(a[i]*k+o[i-1]*(1-k));return o;};
+const rsi = (a,p=14)=>{if(a.length<=p)return 50;let g=0,l=0;for(let i=a.length-p;i<a.length;i++){const d=a[i]-a[i-1];d>=0?g+=d:l-=d;}return l===0?100:100-100/(1+g/l);};
+
+async function tick(){
+  try{
+    const r = await fetch("/.netlify/functions/gold",{cache:"no-store"});
+    const d = await r.json();
+    const p = Number(d.price);
+    if(!Number.isFinite(p)) return;
+    t += 60;
+    closes.push(p); if(closes.length>120) closes.shift();
+    series.update({time:t,value:p});
+    document.getElementById("price").textContent = p.toFixed(2)+" $";
+    if(closes.length>=22){
+      const rv = rsi(closes), m14 = ema(closes,14).at(-1), m22 = ema(closes,22).at(-1);
+      const buy = rv<=45 || m14>m22;
+      const sl = (p + (buy?-7.5:7.5)).toFixed(2), tp1 = (p + (buy?8:-8)).toFixed(2), tp2 = (p + (buy?16:-16)).toFixed(2);
+      document.getElementById("sig").textContent = buy?"BUY":"SELL";
+      document.getElementById("rsi").textContent = rv.toFixed(1);
+      document.getElementById("ma").textContent = `${m14.toFixed(1)} / ${m22.toFixed(1)}`;
+      document.getElementById("lv").textContent = `${sl} / ${tp1} / ${tp2}`;
+    }
+  }catch{}
+}
+tick(); setInterval(tick, 5000);
+</script>
+</body>
+</html>
